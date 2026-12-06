@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StegoVault — Image Steganography</title>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #08090c;
+            color: #f3f4f6;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+            vertical-align: middle;
+        }
+
+        button, input, textarea {
+            font-family: inherit;
+            font-feature-settings: inherit;
+            font-variation-settings: inherit;
+            color: inherit;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        /* Signature Floating Dots Canvas & Vignette (exact peter-stewart.com) */
+        #dotsCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, transparent 20%, rgba(8, 9, 12, 0.55) 100%);
+        }
+
+        /* Top Navigation Bar (exact peter-stewart.com) */
+        .site-header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.5rem;
+        }
+
+        @media (min-width: 640px) {
+            .site-header {
+                padding: 2rem 3rem;
+            }
+        }
+
+        .logo-ps {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            line-height: 1.25rem;
+            letter-spacing: -0.025em;
+            color: rgb(161 161 170);
+            background: transparent;
+            border: none;
+            padding: 0;
+            margin: 0;
+            transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .logo-ps:hover {
+            color: #ffffff;
+        }
+
+        .logo-ps:focus {
+            outline: none;
+        }
+
+        /* Main 100vh Stage */
+        .main-stage {
+            position: relative;
+            z-index: 10;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .stage-wrapper {
+            width: 100%;
+            max-width: 36rem;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .tool-heading {
+            text-align: center;
+            margin-bottom: 1rem;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        .tool-title {
+            margin: 0;
+            font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+            font-weight: 300;
+            line-height: 1.15;
+            letter-spacing: -0.025em;
+            color: #f5f5f7;
+        }
+
+        .tool-subtitle {
+            margin: 0.35rem 0 0;
+            font-size: clamp(0.85rem, 1.3vw, 0.95rem);
+            font-weight: 300;
+            color: #94a3b8;
+            letter-spacing: 0.03em;
+        }
+
+        /* Localized frosted glass backdrop with locked dimensions across tab switches */
+        .frosted-card {
+            width: 100%;
+            max-width: 36rem;
+            height: 33.5rem;
+            max-height: calc(100vh - 11.5rem);
+            min-height: 22rem;
+            margin: 0 auto;
+            text-align: left;
+            background: rgba(8, 8, 11, 0.65);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 14px;
+            padding: 1.75rem 2rem;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        @media (max-width: 639px) {
+            .main-stage {
+                padding: 1rem;
+            }
+
+            .frosted-card {
+                padding: 1.25rem 1.25rem;
+                max-height: calc(100vh - 9.5rem);
+            }
+
+            .tool-heading {
+                margin-bottom: 0.75rem;
+            }
+        }
+
+        /* Card Header Bar */
+        .card-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding-bottom: 0.875rem;
+            margin-bottom: 1.125rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+        }
+
+        .mode-tabs {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+        }
+
+        .mode-tab {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8125rem;
+            letter-spacing: 0.02em;
+            color: #7d8597;
+            background: transparent;
+            border: none;
+            padding: 0;
+            position: relative;
+            transition: color 0.25s ease;
+        }
+
+        .mode-tab:focus {
+            outline: none;
+        }
+
+        .mode-tab:hover,
+        .mode-tab.active {
+            color: #f3f4f6;
+        }
+
+        .mode-tab::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            bottom: -4px;
+            width: 100%;
+            height: 1px;
+            background-color: #f3f4f6;
+            transform: scaleX(0);
+            transform-origin: right;
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .mode-tab.active::after,
+        .mode-tab:hover::after {
+            transform: scaleX(1);
+            transform-origin: left;
+        }
+
+        /* Stacked Fixed-Bounds Tab Body & Crossfade Panels */
+        .card-body {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .tab-panel {
+            position: absolute;
+            inset: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-right: 0.25rem;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            filter: blur(6px);
+            transform: translateY(4px) scale(0.99);
+            transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        filter 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        transform 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+                        visibility 0.3s linear;
+            will-change: opacity, filter, transform;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .tab-panel.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            filter: blur(0px);
+            transform: translateY(0) scale(1);
+        }
+
+        .tab-panel::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .tab-panel::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .tab-panel::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.16);
+            border-radius: 9999px;
+        }
+
+        .tab-panel::-webkit-scrollbar-thumb:hover {
+            background-color: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Form Fields & Controls */
+        .field-group {
+            margin-bottom: 1rem;
+        }
+
+        .field-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.45rem;
+        }
+
+        .field-label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            letter-spacing: 0.04em;
+            text-transform: lowercase;
+            color: #94a3b8;
+            user-select: none;
+        }
+
+        .field-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #71717a;
+            user-select: none;
+        }
+
+        .field-meta.is-warning {
+            color: #f59e0b;
+        }
+
+        .field-meta.is-error {
+            color: #f87171;
+        }
+
+        .file-input-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        /* Dropzone */
+        .dropzone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 0.35rem;
+            padding: 1.25rem 1rem;
+            border: 1px dashed rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: border-color 0.22s ease, background-color 0.22s ease;
+            user-select: none;
+        }
+
+        .dropzone:hover,
+        .dropzone:focus-visible {
+            outline: none;
+            border-color: rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.035);
+        }
+
+        .dropzone.is-dragover {
+            border-color: rgba(255, 255, 255, 0.35);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .dropzone-title {
+            font-size: 0.8125rem;
+            font-weight: 400;
+            color: #e4e4e7;
+        }
+
+        .dropzone-hint {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #71717a;
+        }
+
+        /* Selected Image Preview Bar */
+        .image-preview {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.875rem;
+            padding: 0.65rem 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.025);
+            border-radius: 10px;
+        }
+
+        .image-preview-left {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            min-width: 0;
+        }
+
+        .image-thumb {
+            width: 56px;
+            height: 56px;
+            border-radius: 7px;
+            object-fit: cover;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: #08090c;
+            flex-shrink: 0;
+        }
+
+        .image-info {
+            min-width: 0;
+        }
+
+        .image-name {
+            font-size: 0.8125rem;
+            font-weight: 400;
+            color: #f4f4f5;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 17rem;
+        }
+
+        .image-specs {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #71717a;
+            margin-top: 0.15rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .image-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex-shrink: 0;
+        }
+
+        .inline-link-btn {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #a1a1aa;
+            background: transparent;
+            border: none;
+            padding: 0;
+            transition: color 0.2s ease;
+        }
+
+        .inline-link-btn:hover {
+            color: #f4f4f5;
+        }
+
+        .inline-link-btn:focus {
+            outline: none;
+        }
+
+        /* Textarea & Passphrase Input */
+        .glass-textarea,
+        .glass-input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            color: #f3f4f6;
+            font-size: 0.875rem;
+            font-weight: 300;
+            line-height: 1.5;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .glass-textarea {
+            padding: 0.75rem 0.875rem;
+            min-height: 6.25rem;
+            resize: vertical;
+        }
+
+        .glass-input {
+            padding: 0.55rem 4.2rem 0.55rem 0.875rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8125rem;
+        }
+
+        .glass-textarea::placeholder,
+        .glass-input::placeholder {
+            color: #52525b;
+        }
+
+        .glass-textarea:focus,
+        .glass-input:focus {
+            outline: none;
+            border-color: rgba(255, 255, 255, 0.24);
+            background: rgba(255, 255, 255, 0.035);
+        }
+
+        .glass-input.is-attention {
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+
+        /* Capacity Bar */
+        .capacity-track {
+            width: 100%;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 9999px;
+            margin-top: 0.45rem;
+            overflow: hidden;
+        }
+
+        .capacity-fill {
+            height: 100%;
+            width: 0%;
+            background: rgba(228, 233, 242, 0.45);
+            transition: width 0.18s ease, background-color 0.18s ease;
+        }
+
+        .capacity-fill.is-warning {
+            background: #f59e0b;
+        }
+
+        .capacity-fill.is-error {
+            background: #f87171;
+        }
+
+        /* Password Input Wrapper */
+        .input-wrap {
+            position: relative;
+        }
+
+        .input-toggle-btn {
+            position: absolute;
+            right: 0.75rem;
+            top: 50%;
+            transform: translateY(-50%);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #71717a;
+            background: transparent;
+            border: none;
+            padding: 0.2rem 0.25rem;
+            transition: color 0.2s ease;
+        }
+
+        .input-toggle-btn:hover {
+            color: #e4e4e7;
+        }
+
+        .input-toggle-btn:focus {
+            outline: none;
+        }
+
+        /* Buttons (exact peter-stewart.com Accept/Decline aesthetic) */
+        .action-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-top: 0.25rem;
+        }
+
+        .btn-primary {
+            padding: 0.55rem 1.05rem;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f4f4f5;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.24);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+
+        .btn-primary:focus {
+            outline: none;
+        }
+
+        .btn-ghost {
+            padding: 0.5rem 0.9rem;
+            border-radius: 8px;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #a1a1aa;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-ghost:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: #f4f4f5;
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-ghost:focus {
+            outline: none;
+        }
+
+        /* Status Line & Result Panels */
+        .status-line {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            color: #94a3b8;
+            min-height: 1.1em;
+        }
+
+        .status-line.is-success {
+            color: #34d399;
+        }
+
+        .status-line.is-warning {
+            color: #fbbf24;
+        }
+
+        .status-line.is-error {
+            color: #f87171;
+        }
+
+        .result-box {
+            margin-top: 1.125rem;
+            padding: 0.95rem 1rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .result-box.is-success {
+            border-color: rgba(16, 185, 129, 0.28);
+        }
+
+        .result-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .result-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.45rem;
+        }
+
+        .tag-badge {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: #a1a1aa;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 4px;
+            padding: 0.15rem 0.4rem;
+        }
+
+        .tag-badge.is-verified {
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.28);
+        }
+
+        .result-summary {
+            font-size: 0.8125rem;
+            font-weight: 300;
+            color: #d4d4d8;
+            margin: 0 0 0.75rem;
+        }
+
+        .result-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .decoded-output {
+            margin: 0 0 0.85rem;
+            padding: 0.75rem 0.85rem;
+            border-radius: 8px;
+            background: rgba(8, 9, 12, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8125rem;
+            line-height: 1.55;
+            color: #f4f4f5;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 9.5rem;
+            overflow-y: auto;
+            user-select: text;
+            -webkit-user-select: text;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        }
+
+        .decoded-output::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .decoded-output::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.16);
+            border-radius: 9999px;
+        }
+
+        /* About Panel Styling (matches peter-stewart.com) */
+        .about-body {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            font-size: 0.875rem;
+            font-weight: 300;
+            line-height: 1.625;
+            color: #d4d4d8;
+            margin-bottom: 1.5rem;
+        }
+
+        .about-body p {
+            margin: 0;
+        }
+
+        @media (min-width: 640px) {
+            .about-body {
+                font-size: 15px;
+            }
+        }
+
+        .about-focus {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: #a1a1aa;
+            letter-spacing: 0.025em;
+            padding-bottom: 1.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .about-footer-row {
+            margin-top: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Utility */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Bottom-Center Footer Credit (exact peter-stewart.com) */
+        .site-footer {
+            position: fixed;
+            bottom: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            text-align: center;
+            white-space: nowrap;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+            pointer-events: none;
+        }
+
+        .footer-credit {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            letter-spacing: 0.04em;
+            color: rgba(148, 163, 184, 0.35);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Signature Floating Dots Canvas -->
+    <canvas id="dotsCanvas" class="fixed inset-0 w-full h-full z-0"></canvas>
+    <div class="fixed inset-0 vignette pointer-events-none z-0"></div>
+
+    <!-- Top Navigation Bar (Top-Left Monogram Only) -->
+    <header class="site-header">
+        <button id="logo-home" type="button" class="logo-ps" aria-label="StegoVault Home">
+            ps.
+        </button>
+    </header>
+
+    <!-- Main 100vh Stage -->
+    <main class="main-stage">
+        <div class="stage-wrapper">
+            <div class="tool-heading">
+                <h1 class="tool-title">StegoVault</h1>
+                <p class="tool-subtitle">Conceal &amp; extract text inside lossless images.</p>
+            </div>
+
+            <div class="frosted-card">
+                <div class="card-topbar">
+                    <div class="mode-tabs" role="tablist" aria-label="StegoVault views">
+                        <button id="tab-encode" type="button" class="mode-tab active" data-switch-view="encode" role="tab" aria-selected="true">Encode</button>
+                        <button id="tab-decode" type="button" class="mode-tab" data-switch-view="decode" role="tab" aria-selected="false">Decode</button>
+                        <button id="tab-about" type="button" class="mode-tab" data-switch-view="about" role="tab" aria-selected="false">About</button>
+                    </div>
+                </div>
+
+                <div class="card-body">
+
+                    <!-- 1. ENCODE PANEL -->
+                    <section id="view-encode" class="tab-panel active" role="tabpanel" aria-labelledby="tab-encode">
+                        <!-- Carrier Image Upload -->
+                        <div class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="encode-file-input">carrier image</label>
+                                <span class="field-meta">png, jpg, webp, bmp &rarr; lossless png</span>
+                            </div>
+
+                            <input id="encode-file-input" class="file-input-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif">
+
+                            <div id="encode-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload carrier image for encoding">
+                                <span class="dropzone-title">Drop an image here, click to browse, or paste (Ctrl+V)</span>
+                                <span class="dropzone-hint">Pixels are processed entirely inside your browser</span>
+                            </div>
+
+                            <div id="encode-preview" class="image-preview hidden">
+                                <div class="image-preview-left">
+                                    <img id="encode-thumb" class="image-thumb" src="" alt="Selected carrier preview">
+                                    <div class="image-info">
+                                        <div id="encode-filename" class="image-name"></div>
+                                        <div id="encode-specs" class="image-specs"></div>
+                                    </div>
+                                </div>
+                                <div class="image-actions">
+                                    <button id="encode-replace-btn" type="button" class="inline-link-btn">replace</button>
+                                    <button id="encode-clear-btn" type="button" class="inline-link-btn">clear</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Secret Message Input -->
+                        <div class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="encode-message">hidden message</label>
+                                <span id="encode-capacity-text" class="field-meta">0 B</span>
+                            </div>
+                            <textarea id="encode-message" class="glass-textarea" placeholder="Enter the text to conceal inside the image..."></textarea>
+                            <div class="capacity-track" aria-hidden="true">
+                                <div id="encode-capacity-bar" class="capacity-fill"></div>
+                            </div>
+                        </div>
+
+                        <!-- Optional Encryption Passphrase -->
+                        <div id="encode-passphrase-group" class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="encode-passphrase">passphrase (optional)</label>
+                                <span id="encode-crypto-note" class="field-meta">aes-256-gcm encryption</span>
+                            </div>
+                            <div class="input-wrap">
+                                <input id="encode-passphrase" class="glass-input" type="password" autocomplete="new-password" placeholder="Leave blank for unencrypted payload">
+                                <button id="encode-pass-toggle" type="button" class="input-toggle-btn" aria-label="Show passphrase">show</button>
+                            </div>
+                        </div>
+
+                        <!-- Encode Action & Feedback -->
+                        <div class="action-row">
+                            <button id="encode-btn" type="button" class="btn-primary" disabled>Encode Image</button>
+                            <span id="encode-status" class="status-line" role="status" aria-live="polite"></span>
+                        </div>
+
+                        <!-- Encoded Output Panel -->
+                        <div id="encode-result" class="result-box is-success hidden">
+                            <div class="result-header">
+                                <div class="result-badges">
+                                    <span class="tag-badge is-verified">Encoded PNG ready</span>
+                                    <span id="encode-result-badge" class="tag-badge"></span>
+                                </div>
+                            </div>
+                            <p id="encode-result-summary" class="result-summary"></p>
+                            <div class="result-actions">
+                                <a id="download-btn" class="btn-primary" href="#" download="stegovault.png">Download PNG</a>
+                                <button id="verify-decode-btn" type="button" class="btn-ghost">Verify in Decode &rarr;</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. DECODE PANEL -->
+                    <section id="view-decode" class="tab-panel" role="tabpanel" aria-labelledby="tab-decode">
+                        <!-- Encoded Image Upload -->
+                        <div class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="decode-file-input">encoded image</label>
+                                <span class="field-meta">lossless png recommended</span>
+                            </div>
+
+                            <input id="decode-file-input" class="file-input-hidden" type="file" accept="image/png,image/*">
+
+                            <div id="decode-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload encoded image for decoding">
+                                <span class="dropzone-title">Drop an encoded PNG here, click to browse, or paste (Ctrl+V)</span>
+                                <span class="dropzone-hint">Automatically inspects for STGV payload headers</span>
+                            </div>
+
+                            <div id="decode-preview" class="image-preview hidden">
+                                <div class="image-preview-left">
+                                    <img id="decode-thumb" class="image-thumb" src="" alt="Selected encoded image preview">
+                                    <div class="image-info">
+                                        <div id="decode-filename" class="image-name"></div>
+                                        <div id="decode-specs" class="image-specs"></div>
+                                    </div>
+                                </div>
+                                <div class="image-actions">
+                                    <button id="decode-replace-btn" type="button" class="inline-link-btn">replace</button>
+                                    <button id="decode-clear-btn" type="button" class="inline-link-btn">clear</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Decryption Passphrase -->
+                        <div id="decode-passphrase-group" class="field-group">
+                            <div class="field-label-row">
+                                <label class="field-label" for="decode-passphrase">passphrase (if encrypted)</label>
+                                <span id="decode-crypto-note" class="field-meta">required only for encrypted payloads</span>
+                            </div>
+                            <div class="input-wrap">
+                                <input id="decode-passphrase" class="glass-input" type="password" autocomplete="current-password" placeholder="Enter passphrase if the payload is encrypted">
+                                <button id="decode-pass-toggle" type="button" class="input-toggle-btn" aria-label="Show passphrase">show</button>
+                            </div>
+                        </div>
+
+                        <!-- Decode Action & Feedback -->
+                        <div class="action-row">
+                            <button id="decode-btn" type="button" class="btn-primary" disabled>Decode Message</button>
+                            <span id="decode-status" class="status-line" role="status" aria-live="polite"></span>
+                        </div>
+
+                        <!-- Decoded Output Panel -->
+                        <div id="decode-result" class="result-box is-success hidden">
+                            <div class="result-header">
+                                <div class="result-badges">
+                                    <span class="tag-badge is-verified">CRC-32 verified</span>
+                                    <span id="decode-bytes-badge" class="tag-badge"></span>
+                                    <span id="decode-enc-badge" class="tag-badge"></span>
+                                </div>
+                            </div>
+                            <pre id="decode-output" class="decoded-output"></pre>
+                            <div class="result-actions">
+                                <button id="copy-decoded-btn" type="button" class="btn-primary">Copy Text</button>
+                                <button id="download-txt-btn" type="button" class="btn-ghost">Download .txt</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 3. ABOUT PANEL -->
+                    <section id="view-about" class="tab-panel" role="tabpanel" aria-labelledby="tab-about">
+                        <div class="about-body">
+                            <p>
+                                StegoVault embeds UTF-8 text inside the least-significant bits (LSBs) of opaque pixel RGB channels. Because each channel shifts by at most 1 out of 255, the visual output remains virtually indistinguishable from the original image.
+                            </p>
+                            <p>
+                                Every payload is prefixed with a 14-byte STGV header carrying payload length and an IEEE CRC-32 checksum, and transparent or semi-transparent pixels are skipped to avoid premultiplied-alpha corruption.
+                            </p>
+                            <p>
+                                When a passphrase is supplied, the message is encrypted client-side with AES-256-GCM (PBKDF2-SHA256, 100,000 iterations) before embedding. Always save and share the exported lossless PNG directly—re-encoding as JPEG destroys LSB data.
+                            </p>
+                        </div>
+
+                        <div class="about-focus">
+                            LSB Pixel Encoding &middot; CRC-32 Integrity &middot; Optional AES-256-GCM &middot; Zero-Upload
+                        </div>
+
+                        <div class="about-footer-row">
+                            <span class="field-meta">100% browser-local</span>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom-Center Footer Credit -->
+    <footer class="site-footer">
+        <span class="footer-credit">
+            Designed by 4lch3my&trade; - Copyright 2026
+        </span>
+    </footer>
+
+    <script>
+        /* -----------------------------------------------------------------
+         * Signature Floating Dots Background (Subtle & Crisp)
+         * ----------------------------------------------------------------- */
+        const canvas = document.getElementById('dotsCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dots = [];
+
+        const mouse = {
+            x: null,
+            y: null,
+            radius: 150
+        };
+
+        class Dot {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                // Calm, understated floating motion
+                this.vx = (Math.random() - 0.5) * 0.35;
+                this.vy = (Math.random() - 0.5) * 0.35;
+                // Clean, small dots without oversized halos
+                this.radius = Math.random() * 1.5 + 0.7;
+                this.alpha = Math.random() * 0.35 + 0.2;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+
+                if (this.x < 0) this.x = width;
+                if (this.x > width) this.x = 0;
+                if (this.y < 0) this.y = height;
+                if (this.y > height) this.y = 0;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(228, 233, 242, ${this.alpha})`;
+                ctx.fill();
+            }
+        }
+
+        function initDots() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            const count = Math.min(90, Math.max(45, Math.floor((width * height) / 18000)));
+            dots = [];
+            for (let i = 0; i < count; i++) {
+                dots.push(new Dot());
+            }
+        }
+
+        function drawConnections() {
+            const maxDistance = 135;
+            const maxDistSq = maxDistance * maxDistance;
+
+            for (let i = 0; i < dots.length; i++) {
+                for (let j = i + 1; j < dots.length; j++) {
+                    const dx = dots[i].x - dots[j].x;
+                    const dy = dots[i].y - dots[j].y;
+                    const distSq = dx * dx + dy * dy;
+
+                    if (distSq < maxDistSq) {
+                        const opacity = (1 - distSq / maxDistSq) * 0.11;
+                        ctx.beginPath();
+                        ctx.moveTo(dots[i].x, dots[i].y);
+                        ctx.lineTo(dots[j].x, dots[j].y);
+                        ctx.strokeStyle = `rgba(210, 218, 230, ${opacity})`;
+                        ctx.lineWidth = 0.6;
+                        ctx.stroke();
+                    }
+                }
+
+                // Gentle cursor tether lines
+                if (mouse.x !== null && mouse.y !== null) {
+                    const mdx = dots[i].x - mouse.x;
+                    const mdy = dots[i].y - mouse.y;
+                    const mDistSq = mdx * mdx + mdy * mdy;
+                    const mMaxSq = mouse.radius * mouse.radius;
+
+                    if (mDistSq < mMaxSq) {
+                        const mOpacity = (1 - mDistSq / mMaxSq) * 0.22;
+                        ctx.beginPath();
+                        ctx.moveTo(dots[i].x, dots[i].y);
+                        ctx.lineTo(mouse.x, mouse.y);
+                        ctx.strokeStyle = `rgba(228, 233, 242, ${mOpacity})`;
+                        ctx.lineWidth = 0.7;
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+
+            for (let i = 0; i < dots.length; i++) {
+                dots[i].update();
+                dots[i].draw();
+            }
+
+            drawConnections();
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('mouseout', () => {
+            mouse.x = null;
+            mouse.y = null;
+        });
+
+        window.addEventListener('resize', initDots);
+
+        window.addEventListener('load', function () {
+            initDots();
+            animate();
+        });
+    </script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const MAGIC = [0x53, 0x54, 0x47, 0x56]; // "STGV"
+            const VERSION = 0x01;
+            const FLAG_PLAIN = 0x00;
+            const FLAG_ENCRYPTED = 0x01;
+            const HEADER_BYTES = 14; // 4 magic + 1 version + 1 flags + 4 length + 4 crc32
+            const SALT_BYTES = 16;
+            const IV_BYTES = 12;
+            const GCM_TAG_BYTES = 16;
+            const ENCRYPTION_OVERHEAD = SALT_BYTES + IV_BYTES + GCM_TAG_BYTES;
+            const PBKDF2_ITERATIONS = 100000;
+
+            const textEncoder = new TextEncoder();
+            const textDecoder = new TextDecoder('utf-8', { fatal: true });
+
+            // Precompute IEEE 802.3 CRC-32 lookup table
+            const CRC_TABLE = new Uint32Array(256);
+            for (let i = 0; i < 256; i++) {
+                let c = i;
+                for (let k = 0; k < 8; k++) {
+                    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                }
+                CRC_TABLE[i] = c >>> 0;
+            }
+
+            function crc32(bytes) {
+                let crc = 0xffffffff;
+                for (let i = 0; i < bytes.length; i++) {
+                    crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+                }
+                return (crc ^ 0xffffffff) >>> 0;
+            }
+
+            function isCryptoAvailable() {
+                return typeof window !== 'undefined' &&
+                    window.crypto &&
+                    window.crypto.subtle &&
+                    typeof window.crypto.getRandomValues === 'function';
+            }
+
+            function countOpaquePixels(imageData) {
+                const data = imageData.data;
+                let count = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                    if (data[i] === 255) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+
+            function getCapacity(imageData, isEncrypted) {
+                const totalPixels = imageData.width * imageData.height;
+                const opaquePixels = countOpaquePixels(imageData);
+                const totalBytes = Math.floor((opaquePixels * 3) / 8);
+                const overhead = HEADER_BYTES + (isEncrypted ? ENCRYPTION_OVERHEAD : 0);
+                const maxMessageBytes = Math.max(0, totalBytes - overhead);
+                return {
+                    totalPixels,
+                    opaquePixels,
+                    totalBytes,
+                    maxMessageBytes
+                };
+            }
+
+            async function deriveAesKey(passphrase, salt, usages) {
+                const keyMaterial = await window.crypto.subtle.importKey(
+                    'raw',
+                    textEncoder.encode(passphrase),
+                    { name: 'PBKDF2' },
+                    false,
+                    ['deriveKey']
+                );
+
+                return window.crypto.subtle.deriveKey(
+                    {
+                        name: 'PBKDF2',
+                        salt,
+                        iterations: PBKDF2_ITERATIONS,
+                        hash: 'SHA-256'
+                    },
+                    keyMaterial,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    usages
+                );
+            }
+
+            async function encryptBytes(plainBytes, passphrase) {
+                if (!isCryptoAvailable()) {
+                    throw new Error('Web Crypto API is unavailable in this browser context.');
+                }
+                const salt = window.crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+                const iv = window.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+                const key = await deriveAesKey(passphrase, salt, ['encrypt']);
+                const cipherBuffer = await window.crypto.subtle.encrypt(
+                    { name: 'AES-GCM', iv },
+                    key,
+                    plainBytes
+                );
+                const cipherBytes = new Uint8Array(cipherBuffer);
+                const result = new Uint8Array(SALT_BYTES + IV_BYTES + cipherBytes.length);
+                result.set(salt, 0);
+                result.set(iv, SALT_BYTES);
+                result.set(cipherBytes, SALT_BYTES + IV_BYTES);
+                return result;
+            }
+
+            async function decryptBytes(encryptedBytes, passphrase) {
+                if (!isCryptoAvailable()) {
+                    throw new Error('Web Crypto API is unavailable in this browser context.');
+                }
+                if (encryptedBytes.length <= SALT_BYTES + IV_BYTES + GCM_TAG_BYTES) {
+                    throw new Error('Encrypted payload is truncated.');
+                }
+                const salt = encryptedBytes.slice(0, SALT_BYTES);
+                const iv = encryptedBytes.slice(SALT_BYTES, SALT_BYTES + IV_BYTES);
+                const cipherBytes = encryptedBytes.slice(SALT_BYTES + IV_BYTES);
+                const key = await deriveAesKey(passphrase, salt, ['decrypt']);
+                const plainBuffer = await window.crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv },
+                    key,
+                    cipherBytes
+                );
+                return new Uint8Array(plainBuffer);
+            }
+
+            function embedBytesIntoPixels(sourceData, packet) {
+                const outData = new Uint8ClampedArray(sourceData);
+                let byteIdx = 0;
+                let bitIdx = 0;
+                const packetLen = packet.length;
+
+                for (let p = 0; p < outData.length && byteIdx < packetLen; p += 4) {
+                    if (outData[p + 3] !== 255) {
+                        continue;
+                    }
+                    for (let c = 0; c < 3 && byteIdx < packetLen; c++) {
+                        const bit = (packet[byteIdx] >> (7 - bitIdx)) & 1;
+                        outData[p + c] = (outData[p + c] & 0xfe) | bit;
+                        bitIdx++;
+                        if (bitIdx === 8) {
+                            bitIdx = 0;
+                            byteIdx++;
+                        }
+                    }
+                }
+
+                if (byteIdx < packetLen) {
+                    throw new Error('Image does not have enough opaque pixels to store the payload.');
+                }
+
+                return outData;
+            }
+
+            function extractBytesFromPixels(data, byteCount, startByteOffset) {
+                const out = new Uint8Array(byteCount);
+                const endByte = startByteOffset + byteCount;
+                let globalByteIdx = 0;
+                let bitIdx = 0;
+                let currentByte = 0;
+
+                for (let p = 0; p < data.length && globalByteIdx < endByte; p += 4) {
+                    if (data[p + 3] !== 255) {
+                        continue;
+                    }
+                    for (let c = 0; c < 3 && globalByteIdx < endByte; c++) {
+                        const bit = data[p + c] & 1;
+                        currentByte = (currentByte << 1) | bit;
+                        bitIdx++;
+                        if (bitIdx === 8) {
+                            if (globalByteIdx >= startByteOffset) {
+                                out[globalByteIdx - startByteOffset] = currentByte;
+                            }
+                            globalByteIdx++;
+                            bitIdx = 0;
+                            currentByte = 0;
+                        }
+                    }
+                }
+
+                if (globalByteIdx < endByte) {
+                    return null;
+                }
+
+                return out;
+            }
+
+            async function encodeImageData(imageData, messageText, passphrase) {
+                if (!imageData || !imageData.data) {
+                    throw new Error('No image loaded.');
+                }
+                if (typeof messageText !== 'string' || messageText.length === 0) {
+                    throw new Error('Enter a message to hide.');
+                }
+
+                const plainBytes = textEncoder.encode(messageText);
+                const useEncryption = typeof passphrase === 'string' && passphrase.length > 0;
+                const payload = useEncryption
+                    ? await encryptBytes(plainBytes, passphrase)
+                    : plainBytes;
+
+                const capacity = getCapacity(imageData, false);
+                const totalNeeded = HEADER_BYTES + payload.length;
+                if (totalNeeded > capacity.totalBytes) {
+                    throw new Error(
+                        `Message exceeds image capacity (${totalNeeded.toLocaleString()} bytes needed, ${capacity.totalBytes.toLocaleString()} bytes available).`
+                    );
+                }
+
+                const packet = new Uint8Array(totalNeeded);
+                packet[0] = MAGIC[0];
+                packet[1] = MAGIC[1];
+                packet[2] = MAGIC[2];
+                packet[3] = MAGIC[3];
+                packet[4] = VERSION;
+                packet[5] = useEncryption ? FLAG_ENCRYPTED : FLAG_PLAIN;
+
+                const view = new DataView(packet.buffer);
+                view.setUint32(6, payload.length, false);
+                view.setUint32(10, crc32(payload), false);
+                packet.set(payload, HEADER_BYTES);
+
+                const encodedPixels = embedBytesIntoPixels(imageData.data, packet);
+                const resultImageData = new ImageData(encodedPixels, imageData.width, imageData.height);
+
+                return {
+                    imageData: resultImageData,
+                    messageBytes: plainBytes.length,
+                    payloadBytes: payload.length,
+                    totalBytesWritten: totalNeeded,
+                    encrypted: useEncryption
+                };
+            }
+
+            async function decodeImageData(imageData, passphrase) {
+                if (!imageData || !imageData.data) {
+                    throw new Error('No image loaded.');
+                }
+
+                const capacity = getCapacity(imageData, false);
+                if (capacity.totalBytes < HEADER_BYTES) {
+                    return { found: false, reason: 'no_signature' };
+                }
+
+                const header = extractBytesFromPixels(imageData.data, HEADER_BYTES, 0);
+                if (!header) {
+                    return { found: false, reason: 'no_signature' };
+                }
+
+                for (let i = 0; i < MAGIC.length; i++) {
+                    if (header[i] !== MAGIC[i]) {
+                        return { found: false, reason: 'no_signature' };
+                    }
+                }
+
+                if (header[4] !== VERSION) {
+                    return { found: false, reason: 'unsupported_version' };
+                }
+
+                const flags = header[5];
+                if (flags !== FLAG_PLAIN && flags !== FLAG_ENCRYPTED) {
+                    return { found: false, reason: 'corrupted' };
+                }
+
+                const headerView = new DataView(header.buffer);
+                const payloadLength = headerView.getUint32(6, false);
+                const expectedCrc = headerView.getUint32(10, false);
+
+                if (payloadLength === 0 || HEADER_BYTES + payloadLength > capacity.totalBytes) {
+                    return { found: false, reason: 'corrupted' };
+                }
+
+                const payload = extractBytesFromPixels(imageData.data, payloadLength, HEADER_BYTES);
+                if (!payload) {
+                    return { found: false, reason: 'corrupted' };
+                }
+
+                const actualCrc = crc32(payload);
+                if (actualCrc !== expectedCrc) {
+                    return { found: false, reason: 'corrupted' };
+                }
+
+                const encrypted = flags === FLAG_ENCRYPTED;
+                let plainBytes = payload;
+
+                if (encrypted) {
+                    if (!passphrase || passphrase.length === 0) {
+                        return {
+                            found: true,
+                            encrypted: true,
+                            needsPassphrase: true,
+                            payloadBytes: payloadLength
+                        };
+                    }
+                    try {
+                        plainBytes = await decryptBytes(payload, passphrase);
+                    } catch (err) {
+                        return {
+                            found: true,
+                            encrypted: true,
+                            wrongPassphrase: true,
+                            payloadBytes: payloadLength
+                        };
+                    }
+                }
+
+                let message;
+                try {
+                    message = textDecoder.decode(plainBytes);
+                } catch (err) {
+                    return { found: false, reason: 'corrupted' };
+                }
+
+                return {
+                    found: true,
+                    encrypted,
+                    message,
+                    messageBytes: plainBytes.length,
+                    payloadBytes: payloadLength
+                };
+            }
+
+            function loadImageFile(file) {
+                return new Promise((resolve, reject) => {
+                    if (!file) {
+                        reject(new Error('No file provided.'));
+                        return;
+                    }
+                    if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name || '')) {
+                        reject(new Error('Please select a valid image file.'));
+                        return;
+                    }
+
+                    const objectUrl = URL.createObjectURL(file);
+                    const img = new Image();
+
+                    img.onload = function () {
+                        try {
+                            const width = img.naturalWidth;
+                            const height = img.naturalHeight;
+                            if (!width || !height) {
+                                URL.revokeObjectURL(objectUrl);
+                                reject(new Error('Could not read image dimensions.'));
+                                return;
+                            }
+
+                            const offscreen = document.createElement('canvas');
+                            offscreen.width = width;
+                            offscreen.height = height;
+                            const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+                            offCtx.drawImage(img, 0, 0);
+                            const imageData = offCtx.getImageData(0, 0, width, height);
+
+                            resolve({
+                                width,
+                                height,
+                                imageData,
+                                previewUrl: objectUrl,
+                                fileName: file.name || 'image.png',
+                                fileSize: file.size || 0,
+                                fileType: file.type || ''
+                            });
+                        } catch (err) {
+                            URL.revokeObjectURL(objectUrl);
+                            reject(err);
+                        }
+                    };
+
+                    img.onerror = function () {
+                        URL.revokeObjectURL(objectUrl);
+                        reject(new Error('Unable to decode the selected image file.'));
+                    };
+
+                    img.src = objectUrl;
+                });
+            }
+
+            function imageDataToPngBlob(imageData) {
+                return new Promise((resolve, reject) => {
+                    const offscreen = document.createElement('canvas');
+                    offscreen.width = imageData.width;
+                    offscreen.height = imageData.height;
+                    const offCtx = offscreen.getContext('2d');
+                    offCtx.putImageData(imageData, 0, 0);
+                    offscreen.toBlob(function (blob) {
+                        if (!blob) {
+                            reject(new Error('Failed to export PNG image.'));
+                            return;
+                        }
+                        resolve(blob);
+                    }, 'image/png');
+                });
+            }
+
+            window.StegoEngine = Object.freeze({
+                HEADER_BYTES,
+                ENCRYPTION_OVERHEAD,
+                isCryptoAvailable,
+                getCapacity,
+                encodeImageData,
+                decodeImageData,
+                loadImageFile,
+                imageDataToPngBlob
+            });
+        })();
+    </script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const engine = window.StegoEngine;
+            const textEncoder = new TextEncoder();
+
+            const state = {
+                activeView: 'encode',
+                lastToolView: 'encode',
+                encode: {
+                    loaded: null,
+                    outputUrl: null,
+                    outputBlob: null,
+                    outputFileName: 'stegovault.png'
+                },
+                decode: {
+                    loaded: null,
+                    lastMessage: ''
+                }
+            };
+
+            const els = {
+                logoHome: document.getElementById('logo-home'),
+
+                viewEncode: document.getElementById('view-encode'),
+                viewDecode: document.getElementById('view-decode'),
+                viewAbout: document.getElementById('view-about'),
+
+                encodeFileInput: document.getElementById('encode-file-input'),
+                encodeDropzone: document.getElementById('encode-dropzone'),
+                encodePreview: document.getElementById('encode-preview'),
+                encodeThumb: document.getElementById('encode-thumb'),
+                encodeFilename: document.getElementById('encode-filename'),
+                encodeSpecs: document.getElementById('encode-specs'),
+                encodeReplaceBtn: document.getElementById('encode-replace-btn'),
+                encodeClearBtn: document.getElementById('encode-clear-btn'),
+                encodeMessage: document.getElementById('encode-message'),
+                encodeCapacityText: document.getElementById('encode-capacity-text'),
+                encodeCapacityBar: document.getElementById('encode-capacity-bar'),
+                encodePassphraseGroup: document.getElementById('encode-passphrase-group'),
+                encodePassphrase: document.getElementById('encode-passphrase'),
+                encodePassToggle: document.getElementById('encode-pass-toggle'),
+                encodeCryptoNote: document.getElementById('encode-crypto-note'),
+                encodeBtn: document.getElementById('encode-btn'),
+                encodeStatus: document.getElementById('encode-status'),
+                encodeResult: document.getElementById('encode-result'),
+                encodeResultBadge: document.getElementById('encode-result-badge'),
+                encodeResultSummary: document.getElementById('encode-result-summary'),
+                downloadBtn: document.getElementById('download-btn'),
+                verifyDecodeBtn: document.getElementById('verify-decode-btn'),
+
+                decodeFileInput: document.getElementById('decode-file-input'),
+                decodeDropzone: document.getElementById('decode-dropzone'),
+                decodePreview: document.getElementById('decode-preview'),
+                decodeThumb: document.getElementById('decode-thumb'),
+                decodeFilename: document.getElementById('decode-filename'),
+                decodeSpecs: document.getElementById('decode-specs'),
+                decodeReplaceBtn: document.getElementById('decode-replace-btn'),
+                decodeClearBtn: document.getElementById('decode-clear-btn'),
+                decodePassphraseGroup: document.getElementById('decode-passphrase-group'),
+                decodePassphrase: document.getElementById('decode-passphrase'),
+                decodePassToggle: document.getElementById('decode-pass-toggle'),
+                decodeCryptoNote: document.getElementById('decode-crypto-note'),
+                decodeBtn: document.getElementById('decode-btn'),
+                decodeStatus: document.getElementById('decode-status'),
+                decodeResult: document.getElementById('decode-result'),
+                decodeBytesBadge: document.getElementById('decode-bytes-badge'),
+                decodeEncBadge: document.getElementById('decode-enc-badge'),
+                decodeOutput: document.getElementById('decode-output'),
+                copyDecodedBtn: document.getElementById('copy-decoded-btn'),
+                downloadTxtBtn: document.getElementById('download-txt-btn')
+            };
+
+            function formatBytes(bytes) {
+                if (bytes < 1024) return `${bytes} B`;
+                if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+                return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+            }
+
+            function setStatus(el, message, tone) {
+                el.textContent = message || '';
+                el.classList.remove('is-success', 'is-warning', 'is-error');
+                if (tone) {
+                    el.classList.add(`is-${tone}`);
+                }
+            }
+
+            function setView(viewName) {
+                if (viewName === 'about' && state.activeView === 'about') {
+                    viewName = state.lastToolView;
+                }
+
+                state.activeView = viewName;
+                if (viewName === 'encode' || viewName === 'decode') {
+                    state.lastToolView = viewName;
+                }
+
+                const panels = {
+                    encode: els.viewEncode,
+                    decode: els.viewDecode,
+                    about: els.viewAbout
+                };
+
+                Object.keys(panels).forEach((key) => {
+                    panels[key].classList.toggle('active', key === viewName);
+                });
+
+                document.querySelectorAll('[data-switch-view]').forEach((tab) => {
+                    const isActive = tab.dataset.switchView === viewName;
+                    tab.classList.toggle('active', isActive);
+                    tab.setAttribute('aria-selected', String(isActive));
+                });
+            }
+
+            function setupPasswordToggle(inputEl, toggleBtn) {
+                toggleBtn.addEventListener('click', () => {
+                    const reveal = inputEl.type === 'password';
+                    inputEl.type = reveal ? 'text' : 'password';
+                    toggleBtn.textContent = reveal ? 'hide' : 'show';
+                    toggleBtn.setAttribute('aria-label', reveal ? 'Hide passphrase' : 'Show passphrase');
+                });
+            }
+
+            function revokeUrl(url) {
+                if (url) {
+                    try {
+                        URL.revokeObjectURL(url);
+                    } catch (err) {
+                        // Ignore revoke errors
+                    }
+                }
+            }
+
+            function clearEncodeOutput() {
+                revokeUrl(state.encode.outputUrl);
+                state.encode.outputUrl = null;
+                state.encode.outputBlob = null;
+                els.encodeResult.classList.add('hidden');
+                els.downloadBtn.setAttribute('href', '#');
+            }
+
+            function updateEncodeControls() {
+                const loaded = state.encode.loaded;
+                const messageText = els.encodeMessage.value;
+                const messageBytes = textEncoder.encode(messageText).length;
+                const hasPassphrase = els.encodePassphrase.value.length > 0;
+
+                els.encodeCapacityText.classList.remove('is-warning', 'is-error');
+                els.encodeCapacityBar.classList.remove('is-warning', 'is-error');
+
+                if (!loaded) {
+                    els.encodeCapacityText.textContent = `${formatBytes(messageBytes)}`;
+                    els.encodeCapacityBar.style.width = '0%';
+                    els.encodeBtn.disabled = true;
+                    return;
+                }
+
+                const cap = engine.getCapacity(loaded.imageData, hasPassphrase);
+                const maxBytes = cap.maxMessageBytes;
+                const pct = maxBytes > 0 ? Math.min(100, (messageBytes / maxBytes) * 100) : 100;
+                const overCapacity = messageBytes > maxBytes;
+                const noOpaquePixels = cap.opaquePixels === 0;
+
+                els.encodeCapacityText.textContent = `${formatBytes(messageBytes)} / ${formatBytes(maxBytes)}`;
+                els.encodeCapacityBar.style.width = `${messageBytes === 0 ? 0 : Math.max(2, pct)}%`;
+
+                if (noOpaquePixels || overCapacity) {
+                    els.encodeCapacityText.classList.add('is-error');
+                    els.encodeCapacityBar.classList.add('is-error');
+                } else if (pct >= 85) {
+                    els.encodeCapacityText.classList.add('is-warning');
+                    els.encodeCapacityBar.classList.add('is-warning');
+                }
+
+                els.encodeBtn.disabled = messageBytes === 0 || overCapacity || noOpaquePixels;
+            }
+
+            function clearEncodeImage() {
+                if (state.encode.loaded) {
+                    revokeUrl(state.encode.loaded.previewUrl);
+                    state.encode.loaded = null;
+                }
+                clearEncodeOutput();
+                els.encodeFileInput.value = '';
+                els.encodeThumb.removeAttribute('src');
+                els.encodePreview.classList.add('hidden');
+                els.encodeDropzone.classList.remove('hidden');
+                setStatus(els.encodeStatus, '');
+                updateEncodeControls();
+            }
+
+            async function handleEncodeFile(file) {
+                if (!file) return;
+                setStatus(els.encodeStatus, 'Loading image...');
+                clearEncodeOutput();
+
+                try {
+                    const loaded = await engine.loadImageFile(file);
+                    if (state.encode.loaded) {
+                        revokeUrl(state.encode.loaded.previewUrl);
+                    }
+                    state.encode.loaded = loaded;
+
+                    const cap = engine.getCapacity(loaded.imageData, false);
+                    els.encodeThumb.src = loaded.previewUrl;
+                    els.encodeFilename.textContent = loaded.fileName;
+                    els.encodeSpecs.textContent = `${loaded.width}×${loaded.height} · ${formatBytes(loaded.fileSize)} · max ${formatBytes(cap.maxMessageBytes)}`;
+                    els.encodeDropzone.classList.add('hidden');
+                    els.encodePreview.classList.remove('hidden');
+
+                    if (cap.opaquePixels === 0) {
+                        setStatus(els.encodeStatus, 'Image has no opaque pixels for LSB storage.', 'error');
+                    } else {
+                        setStatus(els.encodeStatus, '');
+                    }
+                    updateEncodeControls();
+                } catch (err) {
+                    setStatus(els.encodeStatus, err.message || 'Failed to load image.', 'error');
+                }
+            }
+
+            async function runEncode() {
+                const loaded = state.encode.loaded;
+                if (!loaded) return;
+
+                const messageText = els.encodeMessage.value;
+                const passphrase = els.encodePassphrase.value;
+
+                els.encodeBtn.disabled = true;
+                setStatus(els.encodeStatus, passphrase ? 'Encrypting and embedding...' : 'Embedding payload...');
+                clearEncodeOutput();
+
+                try {
+                    const encoded = await engine.encodeImageData(loaded.imageData, messageText, passphrase);
+                    const pngBlob = await engine.imageDataToPngBlob(encoded.imageData);
+                    const outputUrl = URL.createObjectURL(pngBlob);
+                    const baseName = loaded.fileName.replace(/\.[^.]+$/, '') || 'image';
+                    const outName = `${baseName}_stegovault.png`;
+
+                    state.encode.outputBlob = pngBlob;
+                    state.encode.outputUrl = outputUrl;
+                    state.encode.outputFileName = outName;
+
+                    els.downloadBtn.href = outputUrl;
+                    els.downloadBtn.download = outName;
+                    els.encodeResultBadge.textContent = encoded.encrypted ? 'AES-256-GCM' : 'Plain UTF-8';
+                    els.encodeResultSummary.textContent =
+                        `Embedded ${formatBytes(encoded.messageBytes)} (${formatBytes(encoded.totalBytesWritten)} total packet) into ${outName} (${formatBytes(pngBlob.size)}).`;
+
+                    els.encodeResult.classList.remove('hidden');
+                    setStatus(els.encodeStatus, 'Ready to download.', 'success');
+                } catch (err) {
+                    setStatus(els.encodeStatus, err.message || 'Encoding failed.', 'error');
+                } finally {
+                    updateEncodeControls();
+                }
+            }
+
+            function clearDecodeOutput() {
+                state.decode.lastMessage = '';
+                els.decodeResult.classList.add('hidden');
+                els.decodeOutput.textContent = '';
+                els.decodePassphrase.classList.remove('is-attention');
+            }
+
+            function clearDecodeImage() {
+                if (state.decode.loaded) {
+                    revokeUrl(state.decode.loaded.previewUrl);
+                    state.decode.loaded = null;
+                }
+                clearDecodeOutput();
+                els.decodeFileInput.value = '';
+                els.decodeThumb.removeAttribute('src');
+                els.decodePreview.classList.add('hidden');
+                els.decodeDropzone.classList.remove('hidden');
+                els.decodeBtn.disabled = true;
+                setStatus(els.decodeStatus, '');
+            }
+
+            async function runDecode() {
+                const loaded = state.decode.loaded;
+                if (!loaded) return;
+
+                const passphrase = els.decodePassphrase.value;
+                els.decodeBtn.disabled = true;
+                clearDecodeOutput();
+                setStatus(els.decodeStatus, 'Inspecting pixels...');
+
+                try {
+                    const result = await engine.decodeImageData(loaded.imageData, passphrase);
+
+                    if (!result.found) {
+                        if (result.reason === 'corrupted') {
+                            setStatus(els.decodeStatus, 'StegoVault header found, but payload is corrupted or recompressed.', 'error');
+                        } else if (result.reason === 'unsupported_version') {
+                            setStatus(els.decodeStatus, 'Unsupported StegoVault payload version.', 'error');
+                        } else {
+                            setStatus(els.decodeStatus, 'No hidden StegoVault message found in this image.', 'warning');
+                        }
+                        return;
+                    }
+
+                    if (result.needsPassphrase) {
+                        setStatus(els.decodeStatus, 'Encrypted payload detected. Enter passphrase to unlock.', 'warning');
+                        els.decodePassphrase.classList.add('is-attention');
+                        els.decodePassphrase.focus();
+                        return;
+                    }
+
+                    if (result.wrongPassphrase) {
+                        setStatus(els.decodeStatus, 'Incorrect passphrase. Decryption failed.', 'error');
+                        els.decodePassphrase.classList.add('is-attention');
+                        els.decodePassphrase.focus();
+                        return;
+                    }
+
+                    state.decode.lastMessage = result.message;
+                    els.decodeOutput.textContent = result.message;
+                    els.decodeBytesBadge.textContent = `${formatBytes(result.messageBytes)}`;
+                    els.decodeEncBadge.textContent = result.encrypted ? 'AES-256-GCM' : 'Plain UTF-8';
+                    els.decodeResult.classList.remove('hidden');
+                    setStatus(els.decodeStatus, 'Payload extracted.', 'success');
+                } catch (err) {
+                    setStatus(els.decodeStatus, err.message || 'Decoding failed.', 'error');
+                } finally {
+                    els.decodeBtn.disabled = !state.decode.loaded;
+                }
+            }
+
+            async function handleDecodeFile(file) {
+                if (!file) return;
+                setStatus(els.decodeStatus, 'Loading image...');
+                clearDecodeOutput();
+
+                try {
+                    const loaded = await engine.loadImageFile(file);
+                    if (state.decode.loaded) {
+                        revokeUrl(state.decode.loaded.previewUrl);
+                    }
+                    state.decode.loaded = loaded;
+
+                    els.decodeThumb.src = loaded.previewUrl;
+                    els.decodeFilename.textContent = loaded.fileName;
+                    els.decodeSpecs.textContent = `${loaded.width}×${loaded.height} · ${formatBytes(loaded.fileSize)}`;
+                    els.decodeDropzone.classList.add('hidden');
+                    els.decodePreview.classList.remove('hidden');
+                    els.decodeBtn.disabled = false;
+
+                    await runDecode();
+                } catch (err) {
+                    setStatus(els.decodeStatus, err.message || 'Failed to load image.', 'error');
+                }
+            }
+
+            function bindDropzone(dropzoneEl, fileInputEl, onFileSelected) {
+                dropzoneEl.addEventListener('click', () => {
+                    fileInputEl.click();
+                });
+
+                dropzoneEl.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputEl.click();
+                    }
+                });
+
+                ['dragenter', 'dragover'].forEach((evt) => {
+                    dropzoneEl.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropzoneEl.classList.add('is-dragover');
+                    });
+                });
+
+                ['dragleave', 'dragend'].forEach((evt) => {
+                    dropzoneEl.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropzoneEl.classList.remove('is-dragover');
+                    });
+                });
+
+                dropzoneEl.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzoneEl.classList.remove('is-dragover');
+                    const files = e.dataTransfer && e.dataTransfer.files;
+                    if (files && files.length > 0) {
+                        onFileSelected(files[0]);
+                    }
+                });
+
+                fileInputEl.addEventListener('change', () => {
+                    if (fileInputEl.files && fileInputEl.files.length > 0) {
+                        onFileSelected(fileInputEl.files[0]);
+                    }
+                });
+            }
+
+            async function copyDecodedMessage() {
+                const text = state.decode.lastMessage;
+                if (!text) return;
+
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(text);
+                    } else {
+                        const temp = document.createElement('textarea');
+                        temp.value = text;
+                        temp.setAttribute('readonly', '');
+                        temp.style.position = 'fixed';
+                        temp.style.opacity = '0';
+                        document.body.appendChild(temp);
+                        temp.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(temp);
+                    }
+                    const originalLabel = els.copyDecodedBtn.textContent;
+                    els.copyDecodedBtn.textContent = 'Copied';
+                    setTimeout(() => {
+                        els.copyDecodedBtn.textContent = originalLabel;
+                    }, 1400);
+                } catch (err) {
+                    setStatus(els.decodeStatus, 'Clipboard copy failed — select text manually.', 'warning');
+                }
+            }
+
+            function downloadDecodedText() {
+                const text = state.decode.lastMessage;
+                if (!text) return;
+
+                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const baseName = state.decode.loaded
+                    ? state.decode.loaded.fileName.replace(/\.[^.]+$/, '')
+                    : 'stegovault';
+                link.href = url;
+                link.download = `${baseName}_decoded.txt`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => revokeUrl(url), 1000);
+            }
+
+            function initNavigation() {
+                els.logoHome.addEventListener('click', () => setView('encode'));
+
+                document.querySelectorAll('[data-switch-view]').forEach((btn) => {
+                    btn.addEventListener('click', () => setView(btn.dataset.switchView));
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (state.activeView === 'about') {
+                        if (
+                            !e.target.closest('.frosted-card') &&
+                            !e.target.closest('header') &&
+                            !e.target.closest('footer')
+                        ) {
+                            setView(state.lastToolView);
+                        }
+                    }
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape' && state.activeView === 'about') {
+                        setView(state.lastToolView);
+                    }
+                });
+            }
+
+            function initClipboardPaste() {
+                document.addEventListener('paste', (e) => {
+                    const items = e.clipboardData && e.clipboardData.items;
+                    if (!items) return;
+
+                    for (let i = 0; i < items.length; i++) {
+                        if (items[i].type.startsWith('image/')) {
+                            const blob = items[i].getAsFile();
+                            if (!blob) return;
+                            const ext = blob.type.split('/')[1] || 'png';
+                            const file = new File([blob], `pasted-image.${ext}`, { type: blob.type });
+                            e.preventDefault();
+
+                            if (state.activeView === 'decode') {
+                                handleDecodeFile(file);
+                            } else {
+                                if (state.activeView === 'about') {
+                                    setView('encode');
+                                }
+                                handleEncodeFile(file);
+                            }
+                            return;
+                        }
+                    }
+                });
+            }
+
+            function initCryptoAvailability() {
+                if (!engine.isCryptoAvailable()) {
+                    els.encodePassphrase.disabled = true;
+                    els.encodePassphrase.placeholder = 'Requires HTTPS or localhost';
+                    els.encodeCryptoNote.textContent = 'unavailable on insecure origin';
+                    els.decodePassphrase.disabled = true;
+                    els.decodePassphrase.placeholder = 'Requires HTTPS or localhost';
+                    els.decodeCryptoNote.textContent = 'unavailable on insecure origin';
+                }
+            }
+
+            function init() {
+                initNavigation();
+                initClipboardPaste();
+                initCryptoAvailability();
+
+                setupPasswordToggle(els.encodePassphrase, els.encodePassToggle);
+                setupPasswordToggle(els.decodePassphrase, els.decodePassToggle);
+
+                bindDropzone(els.encodeDropzone, els.encodeFileInput, handleEncodeFile);
+                bindDropzone(els.decodeDropzone, els.decodeFileInput, handleDecodeFile);
+
+                els.encodeReplaceBtn.addEventListener('click', () => els.encodeFileInput.click());
+                els.encodeClearBtn.addEventListener('click', clearEncodeImage);
+                els.encodeMessage.addEventListener('input', () => {
+                    clearEncodeOutput();
+                    updateEncodeControls();
+                });
+                els.encodePassphrase.addEventListener('input', () => {
+                    clearEncodeOutput();
+                    updateEncodeControls();
+                });
+                els.encodeBtn.addEventListener('click', runEncode);
+
+                els.verifyDecodeBtn.addEventListener('click', async () => {
+                    if (!state.encode.outputBlob) return;
+                    const file = new File([state.encode.outputBlob], state.encode.outputFileName, {
+                        type: 'image/png'
+                    });
+                    els.decodePassphrase.value = els.encodePassphrase.value;
+                    setView('decode');
+                    await handleDecodeFile(file);
+                });
+
+                els.decodeReplaceBtn.addEventListener('click', () => els.decodeFileInput.click());
+                els.decodeClearBtn.addEventListener('click', clearDecodeImage);
+                els.decodeBtn.addEventListener('click', runDecode);
+                els.decodePassphrase.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && !els.decodeBtn.disabled) {
+                        e.preventDefault();
+                        runDecode();
+                    }
+                });
+
+                els.copyDecodedBtn.addEventListener('click', copyDecodedMessage);
+                els.downloadTxtBtn.addEventListener('click', downloadDecodedText);
+
+                updateEncodeControls();
+            }
+
+            init();
+        })();
+    </script>
+</body>
+</html>
